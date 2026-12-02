@@ -1,16 +1,19 @@
-
 import base64
 import hashlib
 
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.models.authorization_db import AuthorizationDecisionDB
+from backend.app.models.agent_activity_db import AgentActivityDB
+from backend.app.services.authorization_audit import derive_decision_status, normalize_datetime
 from backend.app.models.agent_db import AgentDB
+from backend.app.models.agent_timeline import AgentTimelineResponse
 from backend.app.models.agent import (
     AgentRegistrationRequest,
     AgentRegistrationResponse,
@@ -231,4 +234,79 @@ def revoke_agent(
         "status": agent.status,
         "revoked_at": agent.revoked_at,
         "message": "Agent has been revoked."
+    }
+
+
+# --------------------------------------------------
+# STAGE 4B: AGENT SECURITY TIMELINE
+# --------------------------------------------------
+
+@router.get("/{agent_id}/timeline", response_model=AgentTimelineResponse)
+def get_agent_security_timeline(
+    agent_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    get_agent_or_404(agent_id, db)
+
+    decisions = (
+        db.query(AuthorizationDecisionDB)
+        .filter(AuthorizationDecisionDB.agent_id == agent_id)
+        .all()
+    )
+
+    activities = (
+        db.query(AgentActivityDB)
+        .filter(AgentActivityDB.agent_id == agent_id)
+        .all()
+    )
+
+    events = []
+
+    for decision in decisions:
+        events.append({
+            "event_type": "AUTHORIZATION_DECISION",
+            "event_id": decision.decision_id,
+            "agent_id": decision.agent_id,
+            "timestamp": decision.timestamp,
+            "action": decision.action,
+            "resource": decision.resource,
+            "decision": decision.decision,
+            "reason": decision.reason,
+            "policy_id": decision.policy_id,
+            "lifecycle_status": derive_decision_status(decision),
+            "expires_at": decision.expires_at,
+            "consumed_at": decision.consumed_at,
+        })
+
+    for activity in activities:
+        events.append({
+            "event_type": "AGENT_ACTIVITY",
+            "event_id": activity.activity_id,
+            "agent_id": activity.agent_id,
+            "timestamp": activity.timestamp,
+            "authorization_decision_id": activity.authorization_decision_id,
+            "action": activity.action,
+            "resource": activity.resource,
+            "authorization_status": activity.authorization_status,
+            "execution_status": activity.execution_status,
+            "observed_effect": activity.observed_effect,
+            "sha256_hash": activity.sha256_hash,
+        })
+
+    events.sort(
+        key=lambda event: normalize_datetime(event["timestamp"]),
+        reverse=True,
+    )
+
+    total = len(events)
+    paginated_events = events[offset:offset + limit]
+
+    return {
+        "agent_id": agent_id,
+        "total_events": total,
+        "limit": limit,
+        "offset": offset,
+        "events": paginated_events,
     }

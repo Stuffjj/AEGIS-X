@@ -1,4 +1,3 @@
-
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -18,6 +17,15 @@ from backend.app.models.authorization_db import (
     AuthorizationDecisionDB,
 )
 from backend.app.services.authorization_engine import evaluate_authorization
+
+from backend.app.models.authorization_audit import (
+    AuthorizationAuditItem,
+    AuthorizationAuditListResponse,
+)
+from backend.app.services.authorization_audit import (
+    list_authorization_audit,
+    get_authorization_audit_detail,
+)
 
 
 router = APIRouter(
@@ -181,6 +189,75 @@ def evaluate_authorization_request(
             detail="Authorization evaluation failed.",
         )
 
+
+
+
+# --------------------------------------------------
+# STAGE 4B: AUTHORIZATION AUDIT
+# --------------------------------------------------
+
+@router.get("/audit", response_model=AuthorizationAuditListResponse)
+def list_authorization_audit_records(
+    agent_id: str | None = None,
+    decision: str | None = Query(default=None),
+    lifecycle_status: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    if decision is not None and decision not in {"ALLOW", "DENY"}:
+        raise HTTPException(
+            status_code=422,
+            detail="decision must be ALLOW or DENY.",
+        )
+
+    valid_statuses = {
+        "DENIED",
+        "ALLOWED_CONSUMED",
+        "ALLOWED_EXPIRED",
+        "ALLOWED_UNUSED",
+        "LEGACY_UNTRACKED",
+    }
+
+    if (
+        lifecycle_status is not None
+        and lifecycle_status not in valid_statuses
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Invalid lifecycle_status.",
+                "valid_statuses": sorted(valid_statuses),
+            },
+        )
+
+    return list_authorization_audit(
+        db=db,
+        agent_id=agent_id,
+        decision=decision,
+        lifecycle_status=lifecycle_status,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/audit/{decision_id}", response_model=AuthorizationAuditItem)
+def get_authorization_audit_record(
+    decision_id: str,
+    db: Session = Depends(get_db),
+):
+    result = get_authorization_audit_detail(
+        db=db,
+        decision_id=decision_id,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Authorization audit record not found.",
+        )
+
+    return result
 
 # --------------------------------------------------
 # LIST AUTHORIZATION DECISION AUDIT RECORDS
