@@ -5,6 +5,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 
+# --------------------------------------------------
+# DATABASE CONFIGURATION
+# --------------------------------------------------
+
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 DATABASE_URL = f"sqlite:///{PROJECT_ROOT / 'aegis_x.db'}"
@@ -21,11 +25,20 @@ SessionLocal = sessionmaker(
 )
 
 
+# --------------------------------------------------
+# SQLALCHEMY BASE
+# --------------------------------------------------
+
 class Base(DeclarativeBase):
     pass
 
 
+# --------------------------------------------------
+# DATABASE TABLE CREATION
+# --------------------------------------------------
+
 def create_tables():
+
     # Evidence model
     from backend.app.models.evidence_db import EvidenceDB
 
@@ -46,13 +59,31 @@ def create_tables():
         EvidenceCorrelationDB
     )
 
+    # SENTINEL-X agent identity models
+    from backend.app.models.agent_db import (
+        AgentDB,
+        AgentChallengeDB
+    )
+
+    # SENTINEL-X agent activity model
+    from backend.app.models.agent_activity_db import (
+        AgentActivityDB
+    )
+
+    # Create all registered database tables
     Base.metadata.create_all(bind=engine)
 
 
+# --------------------------------------------------
+# DATABASE SESSION DEPENDENCY
+# --------------------------------------------------
+
 def get_db():
+
     db = SessionLocal()
 
     try:
         yield db
+
     finally:
         db.close()

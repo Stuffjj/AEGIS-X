@@ -10,6 +10,8 @@ from backend.app.api.evidence import router as evidence_router
 from backend.app.api.incidents import router as incidents_router
 from backend.app.api.sources import router as sources_router
 from backend.app.api.correlations import router as correlations_router
+from backend.app.api.agents import router as agents_router
+from backend.app.api.agent_activities import router as agent_activities_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,12 +38,12 @@ app.add_middleware(
     allow_headers=["Content-Type", "Accept"]
 )
 
-
+app.include_router(agent_activities_router)
 app.include_router(evidence_router)
 app.include_router(incidents_router)
 app.include_router(sources_router)
 app.include_router(correlations_router)
-
+app.include_router(agents_router)
 
 @app.get("/")
 def home():

@@ -28,3 +28,10 @@ secrets/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Cryptographic private keys and test credentials
+*.key
+*.pem
+*.p12
+*.pfx
+agent_test_private.key
