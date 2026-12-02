@@ -1,4 +1,3 @@
-
 import base64
 import binascii
 import hashlib
@@ -15,7 +14,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 from backend.app.models.agent_activity import AgentActivityRequest
 
 
-VERSION = "AEGIS-X-ACTION-ATTESTATION-V1"
+VERSION_V1 = "AEGIS-X-ACTION-ATTESTATION-V1"
+VERSION_V2 = "AEGIS-X-ACTION-ATTESTATION-V2"
+
+# Keep the original constant available for existing imports.
+VERSION = VERSION_V1
 
 
 def normalize_timestamp(value: datetime) -> datetime:
@@ -35,18 +38,36 @@ def build_canonical_payload(
     execution_status: str,
     observed_effect: str | None,
     timestamp: datetime,
+    authorization_decision_id: str | None = None,
 ) -> str:
+    """
+    Build a deterministic payload for Ed25519 signing.
+
+    V1 is retained for historical records without a decision ID.
+    V2 includes the authorization decision ID.
+    """
+
+    activity = {
+        "action": action,
+        "resource": resource,
+        "authorization_status": authorization_status,
+        "execution_status": execution_status,
+        "observed_effect": observed_effect,
+        "timestamp": normalize_timestamp(timestamp).isoformat(),
+    }
+
+    if authorization_decision_id is None:
+        version = VERSION_V1
+    else:
+        version = VERSION_V2
+        activity["authorization_decision_id"] = (
+            authorization_decision_id
+        )
+
     payload = {
         "agent_id": agent_id,
-        "activity": {
-            "action": action,
-            "resource": resource,
-            "authorization_status": authorization_status,
-            "execution_status": execution_status,
-            "observed_effect": observed_effect,
-            "timestamp": normalize_timestamp(timestamp).isoformat(),
-        },
-        "version": VERSION,
+        "activity": activity,
+        "version": version,
     }
 
     return json.dumps(
@@ -61,6 +82,8 @@ def canonicalize_agent_activity(
     agent_id: str,
     activity: AgentActivityRequest,
 ) -> str:
+    """Create the canonical signed representation of an activity."""
+
     return build_canonical_payload(
         agent_id=agent_id,
         action=activity.action,
@@ -69,6 +92,9 @@ def canonicalize_agent_activity(
         execution_status=activity.execution_status,
         observed_effect=activity.observed_effect,
         timestamp=activity.timestamp,
+        authorization_decision_id=(
+            activity.authorization_decision_id
+        ),
     )
 
 
@@ -77,6 +103,8 @@ def verify_agent_activity_signature(
     activity: AgentActivityRequest,
     public_key_b64: str,
 ) -> bool:
+    """Verify an agent's Ed25519 activity signature."""
+
     try:
         public_key_bytes = base64.b64decode(
             public_key_b64,
@@ -134,7 +162,18 @@ def calculate_agent_activity_hash(
 
 
 def calculate_stored_activity_hash(record) -> str:
-    """Recalculate the hash from a stored database record."""
+    """
+    Recalculate the hash from a stored database record.
+
+    Historical records without an authorization decision ID
+    continue to use V1. New linked records use V2.
+    """
+
+    decision_id = getattr(
+        record,
+        "authorization_decision_id",
+        None,
+    )
 
     canonical_data = build_canonical_payload(
         agent_id=record.agent_id,
@@ -144,6 +183,7 @@ def calculate_stored_activity_hash(record) -> str:
         execution_status=record.execution_status,
         observed_effect=record.observed_effect,
         timestamp=record.timestamp,
+        authorization_decision_id=decision_id,
     )
 
     complete_record = (

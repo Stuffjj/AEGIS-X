@@ -1,5 +1,4 @@
-
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy import (
     DateTime,
@@ -13,18 +12,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from backend.app.core.database import Base
 
 
-def utc_now():
-    return datetime.now(timezone.utc)
-
-
 class AgentActivityDB(Base):
-    """Stored record of an agent's attempted or completed action."""
-
     __tablename__ = "agent_activity_records"
 
     __table_args__ = (
         Index(
-            "uq_agent_activity_sha256_hash",
+            "ix_agent_activity_sha256_hash",
             "sha256_hash",
             unique=True,
         ),
@@ -70,7 +63,6 @@ class AgentActivityDB(Base):
     timestamp: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=utc_now,
     )
 
     request_signature: Mapped[str] = mapped_column(
@@ -81,4 +73,12 @@ class AgentActivityDB(Base):
     sha256_hash: Mapped[str] = mapped_column(
         String(64),
         nullable=False,
+    )
+
+    # Stage 4: links activity evidence to its authorization decision.
+    # Nullable to preserve historical Stage 2 records.
+    authorization_decision_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("authorization_decisions.decision_id"),
+        nullable=True,
     )

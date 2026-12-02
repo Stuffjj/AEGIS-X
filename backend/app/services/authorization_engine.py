@@ -1,4 +1,4 @@
-
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -9,6 +9,14 @@ from backend.app.models.authorization_db import (
     AuthorizationDecisionDB,
     AuthorizationPolicyDB,
 )
+
+
+AUTHORIZATION_DECISION_TTL_MINUTES = 5
+
+
+def utc_now() -> datetime:
+    """Return the current timezone-aware UTC timestamp."""
+    return datetime.now(timezone.utc)
 
 
 def evaluate_authorization(
@@ -26,6 +34,8 @@ def evaluate_authorization(
       when selecting a policy with the same effect.
     - No matching policy results in DENY.
     - Every decision is recorded in the database.
+    - Every decision has a five-minute validity window.
+    - New decisions are initially unconsumed.
     """
 
     try:
@@ -39,11 +49,11 @@ def evaluate_authorization(
         reason = ""
         selected_policy = None
 
-        # Rule 1: Unknown agent
+        # Rule 1: Unknown agent.
         if agent is None:
             reason = "Agent not found. Authorization denied."
 
-        # Rule 2: Revoked or inactive agent
+        # Rule 2: Revoked or inactive agent.
         elif agent.status != "ACTIVE":
             reason = "Agent is not active. Authorization denied."
 
@@ -90,7 +100,6 @@ def evaluate_authorization(
             ]
 
             if deny_policies:
-                # Individual-agent DENY has selection priority.
                 selected_policy = next(
                     (
                         policy
@@ -115,7 +124,6 @@ def evaluate_authorization(
                 ]
 
                 if allow_policies:
-                    # Individual-agent ALLOW has selection priority.
                     selected_policy = next(
                         (
                             policy
@@ -139,6 +147,12 @@ def evaluate_authorization(
                         "Default deny applied."
                     )
 
+        # Stage 4: Give the decision a five-minute validity window.
+        decision_time = utc_now()
+        expiry_time = decision_time + timedelta(
+            minutes=AUTHORIZATION_DECISION_TTL_MINUTES
+        )
+
         # Record every decision, including unknown-agent denials.
         decision_record = AuthorizationDecisionDB(
             decision_id=str(uuid4()),
@@ -152,6 +166,9 @@ def evaluate_authorization(
                 if selected_policy is not None
                 else None
             ),
+            timestamp=decision_time,
+            expires_at=expiry_time,
+            consumed_at=None,
         )
 
         db.add(decision_record)

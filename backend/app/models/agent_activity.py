@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from typing import Literal
 
@@ -15,39 +14,61 @@ class AgentActivityRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    authorization_decision_id: str | None = Field(
+        default=None,
+        min_length=36,
+        max_length=36,
+    )
+
     action: str = Field(
         min_length=1,
-        max_length=500
+        max_length=500,
     )
 
     resource: str = Field(
         min_length=1,
-        max_length=500
+        max_length=500,
     )
 
     authorization_status: Literal[
         "AUTHORIZED",
         "DENIED",
-        "PENDING"
+        "PENDING",
     ]
 
     execution_status: Literal[
         "SUCCESS",
         "FAILED",
-        "NOT_EXECUTED"
+        "NOT_EXECUTED",
     ]
 
     observed_effect: str | None = Field(
         default=None,
-        max_length=10000
+        max_length=10000,
     )
 
     timestamp: datetime
 
     signature: str = Field(
         min_length=1,
-        max_length=200
+        max_length=200,
     )
+
+    @field_validator("authorization_decision_id")
+    @classmethod
+    def validate_decision_id(
+        cls,
+        value: str | None,
+    ) -> str | None:
+        if value is not None:
+            value = value.strip()
+
+            if not value:
+                raise ValueError(
+                    "Authorization decision ID cannot be empty."
+                )
+
+        return value
 
     @field_validator("action", "resource")
     @classmethod
@@ -63,7 +84,7 @@ class AgentActivityRequest(BaseModel):
     @classmethod
     def validate_timezone_aware_timestamp(
         cls,
-        value: datetime
+        value: datetime,
     ) -> datetime:
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError(
@@ -78,6 +99,7 @@ class AgentActivityResponse(BaseModel):
 
     activity_id: str
     agent_id: str
+    authorization_decision_id: str | None = None
     action: str
     resource: str
     authorization_status: str
@@ -96,5 +118,5 @@ class AgentActivityVerificationResponse(BaseModel):
 
     status: Literal[
         "VERIFIED",
-        "INTEGRITY_FAILURE"
+        "INTEGRITY_FAILURE",
     ]

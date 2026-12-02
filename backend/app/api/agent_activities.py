@@ -27,6 +27,7 @@ def activity_to_response(record: AgentActivityDB):
     return {
         "activity_id": record.activity_id,
         "agent_id": record.agent_id,
+        "authorization_decision_id": record.authorization_decision_id,
         "action": record.action,
         "resource": record.resource,
         "authorization_status": record.authorization_status,
