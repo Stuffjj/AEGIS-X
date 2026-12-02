@@ -69,7 +69,11 @@ def create_tables():
     from backend.app.models.agent_activity_db import (
         AgentActivityDB
     )
-
+    # SENTINEL-X authorization policy and decision models
+    from backend.app.models.authorization_db import (
+        AuthorizationPolicyDB,
+        AuthorizationDecisionDB
+    )
     # Create all registered database tables
     Base.metadata.create_all(bind=engine)
 

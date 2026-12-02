@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
+from backend.app.api.authorization import router as authorization_router
 from backend.app.core.database import create_tables
 from backend.app.api.evidence import router as evidence_router
 from backend.app.api.incidents import router as incidents_router
@@ -37,7 +37,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["Content-Type", "Accept"]
 )
-
+app.include_router(authorization_router)
 app.include_router(agent_activities_router)
 app.include_router(evidence_router)
 app.include_router(incidents_router)
